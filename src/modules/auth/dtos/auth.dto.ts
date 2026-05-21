@@ -1,10 +1,18 @@
-import { IsString, MinLength, MaxLength } from 'class-validator';
+import { IsString, Length, MinLength, MaxLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class LoginDto {
   @ApiProperty({
-    description: 'Username',
-    example: 'admin',
+    description: 'RUC de la empresa (11 dígitos)',
+    example: '20123456789',
+  })
+  @IsString()
+  @Length(11, 11)
+  ruc: string;
+
+  @ApiProperty({
+    description: 'Nombre de usuario dentro de la empresa',
+    example: 'mi_usuario_admin',
   })
   @IsString()
   @MinLength(3)
@@ -12,8 +20,8 @@ export class LoginDto {
   username: string;
 
   @ApiProperty({
-    description: 'Password',
-    example: '123456',
+    description: 'Contraseña',
+    example: '********',
   })
   @IsString()
   @MinLength(6)
@@ -22,22 +30,13 @@ export class LoginDto {
 }
 
 export class AuthResponseDto {
-  @ApiProperty({
-    description: 'Access token',
-    example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-  })
+  @ApiProperty()
   accessToken: string;
 
-  @ApiProperty({
-    description: 'Token type',
-    example: 'Bearer',
-  })
+  @ApiProperty({ example: 'Bearer' })
   tokenType: string;
 
-  @ApiProperty({
-    description: 'Token expiration in seconds',
-    example: 3600,
-  })
+  @ApiProperty({ example: 3600 })
   expiresIn: number;
 }
 
@@ -57,11 +56,14 @@ export class UserProfileDto {
   @ApiProperty()
   companyId: string;
 
-  @ApiProperty()
+  @ApiProperty({ required: false })
   storeId?: string;
 
   @ApiProperty()
   active: boolean;
+
+  @ApiProperty({ required: false })
+  lastLoginAt?: Date;
 
   @ApiProperty()
   createdAt: Date;

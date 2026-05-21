@@ -5,7 +5,6 @@ import {
   Body,
   Patch,
   Param,
-  Delete,
   HttpStatus,
   HttpCode,
 } from '@nestjs/common';
@@ -24,6 +23,7 @@ import {
 import { Auth } from 'src/common/decorators/auth.decorator';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
+import { AuthenticatedRequest } from 'src/common/guards/jwt-auth.guard';
 
 @ApiTags('Stores')
 @Controller('stores')
@@ -35,40 +35,30 @@ export class StoresController {
   @Roles('ADMIN')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new store' })
-  @ApiResponse({
-    status: 201,
-    description: 'Store created successfully',
-    type: StoreResponseDto,
-  })
+  @ApiResponse({ status: 201, type: StoreResponseDto })
   async create(
     @Body() createStoreDto: CreateStoreDto,
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthenticatedRequest['user'],
   ): Promise<StoreResponseDto> {
     return this.storesService.create(user.companyId, createStoreDto);
   }
 
   @Get()
   @ApiOperation({ summary: 'Get all stores' })
-  @ApiResponse({
-    status: 200,
-    description: 'List of stores',
-    type: [StoreResponseDto],
-  })
-  async findAll(@CurrentUser() user: any): Promise<StoreResponseDto[]> {
+  @ApiResponse({ status: 200, type: [StoreResponseDto] })
+  async findAll(
+    @CurrentUser() user: AuthenticatedRequest['user'],
+  ): Promise<StoreResponseDto[]> {
     return this.storesService.findAll(user.companyId);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get store by ID' })
   @ApiParam({ name: 'id', description: 'Store ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Store found',
-    type: StoreResponseDto,
-  })
+  @ApiResponse({ status: 200, type: StoreResponseDto })
   async findOne(
     @Param('id') id: string,
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthenticatedRequest['user'],
   ): Promise<StoreResponseDto> {
     return this.storesService.findOne(id, user.companyId);
   }
@@ -77,33 +67,24 @@ export class StoresController {
   @Roles('ADMIN')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update store' })
-  @ApiParam({ name: 'id', description: 'Store ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Store updated successfully',
-    type: StoreResponseDto,
-  })
+  @ApiResponse({ status: 200, type: StoreResponseDto })
   async update(
     @Param('id') id: string,
     @Body() updateStoreDto: UpdateStoreDto,
-    @CurrentUser() user: any,
+    @CurrentUser() user: AuthenticatedRequest['user'],
   ): Promise<StoreResponseDto> {
     return this.storesService.update(id, user.companyId, updateStoreDto);
   }
 
-  @Delete(':id')
+  @Patch(':id/deactivate')
   @Roles('ADMIN')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete store' })
-  @ApiParam({ name: 'id', description: 'Store ID' })
-  @ApiResponse({
-    status: 204,
-    description: 'Store deleted successfully',
-  })
-  async delete(
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Deactivate store' })
+  @ApiResponse({ status: 200, type: StoreResponseDto })
+  async deactivate(
     @Param('id') id: string,
-    @CurrentUser() user: any,
-  ): Promise<void> {
-    return this.storesService.delete(id, user.companyId);
+    @CurrentUser() user: AuthenticatedRequest['user'],
+  ): Promise<StoreResponseDto> {
+    return this.storesService.deactivate(id, user.companyId);
   }
 }

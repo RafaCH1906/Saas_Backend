@@ -5,15 +5,16 @@ import {
   Body,
   Patch,
   Param,
-  Delete,
   HttpStatus,
   HttpCode,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiParam,
+  ApiHeader,
 } from '@nestjs/swagger';
 import { CompaniesService } from './companies.service';
 import {
@@ -23,6 +24,9 @@ import {
 } from './dtos/company.dto';
 import { Auth } from 'src/common/decorators/auth.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
+import { CurrentUser } from 'src/common/decorators/current-user.decorator';
+import { OnboardingGuard } from 'src/common/guards/onboarding.guard';
+import { AuthenticatedRequest } from 'src/common/guards/jwt-auth.guard';
 
 @ApiTags('Companies')
 @Controller('companies')
@@ -30,69 +34,43 @@ export class CompaniesController {
   constructor(private companiesService: CompaniesService) {}
 
   @Post()
+  @UseGuards(OnboardingGuard)
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create a new company' })
-  @ApiResponse({
-    status: 201,
-    description: 'Company created successfully',
-    type: CompanyResponseDto,
+  @ApiHeader({
+    name: 'x-onboarding-key',
+    description: 'Clave de registro inicial (ONBOARDING_API_KEY)',
+    required: true,
   })
-  async create(@Body() createCompanyDto: CreateCompanyDto): Promise<CompanyResponseDto> {
+  @ApiOperation({ summary: 'Registrar nueva empresa (onboarding)' })
+  @ApiResponse({ status: 201, type: CompanyResponseDto })
+  async create(
+    @Body() createCompanyDto: CreateCompanyDto,
+  ): Promise<CompanyResponseDto> {
     return this.companiesService.create(createCompanyDto);
   }
 
-  @Get()
-  @ApiOperation({ summary: 'Get all companies' })
-  @ApiResponse({
-    status: 200,
-    description: 'List of companies',
-    type: [CompanyResponseDto],
-  })
-  async findAll(): Promise<CompanyResponseDto[]> {
-    return this.companiesService.findAll();
-  }
-
-  @Get(':id')
-  @ApiOperation({ summary: 'Get company by ID' })
-  @ApiParam({ name: 'id', description: 'Company ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Company found',
-    type: CompanyResponseDto,
-  })
-  async findOne(@Param('id') id: string): Promise<CompanyResponseDto> {
-    return this.companiesService.findOne(id);
+  @Get('me')
+  @Auth()
+  @ApiOperation({ summary: 'Obtener la empresa del usuario autenticado' })
+  @ApiResponse({ status: 200, type: CompanyResponseDto })
+  async findMine(
+    @CurrentUser() user: AuthenticatedRequest['user'],
+  ): Promise<CompanyResponseDto> {
+    return this.companiesService.findMine(user.companyId);
   }
 
   @Patch(':id')
   @Auth()
   @Roles('ADMIN')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Update company' })
+  @ApiOperation({ summary: 'Actualizar empresa propia' })
   @ApiParam({ name: 'id', description: 'Company ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Company updated successfully',
-    type: CompanyResponseDto,
-  })
+  @ApiResponse({ status: 200, type: CompanyResponseDto })
   async update(
     @Param('id') id: string,
     @Body() updateCompanyDto: UpdateCompanyDto,
+    @CurrentUser() user: AuthenticatedRequest['user'],
   ): Promise<CompanyResponseDto> {
-    return this.companiesService.update(id, updateCompanyDto);
-  }
-
-  @Delete(':id')
-  @Auth()
-  @Roles('ADMIN')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete company' })
-  @ApiParam({ name: 'id', description: 'Company ID' })
-  @ApiResponse({
-    status: 204,
-    description: 'Company deleted successfully',
-  })
-  async delete(@Param('id') id: string): Promise<void> {
-    return this.companiesService.delete(id);
+    return this.companiesService.update(id, user.companyId, updateCompanyDto);
   }
 }

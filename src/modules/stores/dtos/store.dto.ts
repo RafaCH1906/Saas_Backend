@@ -1,27 +1,46 @@
-import { IsString, MinLength, MaxLength, IsOptional } from 'class-validator';
+import {
+  IsString,
+  MinLength,
+  MaxLength,
+  Length,
+  IsOptional,
+  IsBoolean,
+  Matches,
+} from 'class-validator';
 import { ApiProperty, PartialType } from '@nestjs/swagger';
 
 export class CreateStoreDto {
-  @ApiProperty({
-    description: 'Store name',
-    example: 'Tienda Fashion Centro',
-  })
+  @ApiProperty({ example: 'LOC-01' })
   @IsString()
-  @MinLength(3)
+  @MinLength(2)
+  @MaxLength(20)
+  code: string;
+
+  @ApiProperty({ example: 'Tienda Principal' })
+  @IsString()
+  @MinLength(2)
   @MaxLength(255)
   name: string;
 
-  @ApiProperty({
-    description: 'Store address',
-    example: 'Av. Javier Prado 123, San Isidro, Lima',
-  })
+  @ApiProperty({ example: 'Av. Javier Prado 123, San Isidro' })
   @IsString()
   @MinLength(5)
   @MaxLength(500)
   address: string;
+
+  @ApiProperty({ example: '150131' })
+  @IsString()
+  @Length(6, 6)
+  @Matches(/^\d{6}$/)
+  ubigeo: string;
 }
 
-export class UpdateStoreDto extends PartialType(CreateStoreDto) {}
+export class UpdateStoreDto extends PartialType(CreateStoreDto) {
+  @ApiProperty({ required: false })
+  @IsBoolean()
+  @IsOptional()
+  active?: boolean;
+}
 
 export class StoreResponseDto {
   @ApiProperty()
@@ -31,10 +50,19 @@ export class StoreResponseDto {
   companyId: string;
 
   @ApiProperty()
+  code: string;
+
+  @ApiProperty()
   name: string;
 
   @ApiProperty()
   address: string;
+
+  @ApiProperty()
+  ubigeo: string;
+
+  @ApiProperty()
+  active: boolean;
 
   @ApiProperty()
   createdAt: Date;

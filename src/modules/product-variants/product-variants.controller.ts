@@ -5,7 +5,6 @@ import {
   Body,
   Patch,
   Param,
-  Delete,
   HttpStatus,
   HttpCode,
 } from '@nestjs/common';
@@ -23,6 +22,8 @@ import {
 } from './dtos/product-variant.dto';
 import { Auth } from 'src/common/decorators/auth.decorator';
 import { Roles } from 'src/common/decorators/roles.decorator';
+import { CurrentUser } from 'src/common/decorators/current-user.decorator';
+import { AuthenticatedRequest } from 'src/common/guards/jwt-auth.guard';
 
 @ApiTags('Product Variants')
 @Controller('product-variants')
@@ -34,67 +35,63 @@ export class ProductVariantsController {
   @Roles('ADMIN')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new product variant' })
-  @ApiResponse({
-    status: 201,
-    description: 'Variant created successfully',
-    type: ProductVariantResponseDto,
-  })
+  @ApiResponse({ status: 201, type: ProductVariantResponseDto })
   async create(
     @Body() createProductVariantDto: CreateProductVariantDto,
+    @CurrentUser() user: AuthenticatedRequest['user'],
   ): Promise<ProductVariantResponseDto> {
-    return this.productVariantsService.create(createProductVariantDto);
+    return this.productVariantsService.create(
+      user.companyId,
+      createProductVariantDto,
+    );
   }
 
   @Get()
   @ApiOperation({ summary: 'Get all product variants' })
-  @ApiResponse({
-    status: 200,
-    description: 'List of variants',
-    type: [ProductVariantResponseDto],
-  })
-  async findAll(): Promise<ProductVariantResponseDto[]> {
-    return this.productVariantsService.findAll();
+  @ApiResponse({ status: 200, type: [ProductVariantResponseDto] })
+  async findAll(
+    @CurrentUser() user: AuthenticatedRequest['user'],
+  ): Promise<ProductVariantResponseDto[]> {
+    return this.productVariantsService.findAll(user.companyId);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get variant by ID' })
   @ApiParam({ name: 'id', description: 'Variant ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Variant found',
-    type: ProductVariantResponseDto,
-  })
-  async findOne(@Param('id') id: string): Promise<ProductVariantResponseDto> {
-    return this.productVariantsService.findOne(id);
+  @ApiResponse({ status: 200, type: ProductVariantResponseDto })
+  async findOne(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedRequest['user'],
+  ): Promise<ProductVariantResponseDto> {
+    return this.productVariantsService.findOne(id, user.companyId);
   }
 
   @Patch(':id')
   @Roles('ADMIN')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update product variant' })
-  @ApiParam({ name: 'id', description: 'Variant ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Variant updated successfully',
-    type: ProductVariantResponseDto,
-  })
+  @ApiResponse({ status: 200, type: ProductVariantResponseDto })
   async update(
     @Param('id') id: string,
     @Body() updateProductVariantDto: UpdateProductVariantDto,
+    @CurrentUser() user: AuthenticatedRequest['user'],
   ): Promise<ProductVariantResponseDto> {
-    return this.productVariantsService.update(id, updateProductVariantDto);
+    return this.productVariantsService.update(
+      id,
+      user.companyId,
+      updateProductVariantDto,
+    );
   }
 
-  @Delete(':id')
+  @Patch(':id/deactivate')
   @Roles('ADMIN')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete product variant' })
-  @ApiParam({ name: 'id', description: 'Variant ID' })
-  @ApiResponse({
-    status: 204,
-    description: 'Variant deleted successfully',
-  })
-  async delete(@Param('id') id: string): Promise<void> {
-    return this.productVariantsService.delete(id);
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Deactivate product variant' })
+  @ApiResponse({ status: 200, type: ProductVariantResponseDto })
+  async deactivate(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedRequest['user'],
+  ): Promise<ProductVariantResponseDto> {
+    return this.productVariantsService.deactivate(id, user.companyId);
   }
 }

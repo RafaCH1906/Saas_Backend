@@ -14,32 +14,43 @@ import {
 export class ProductsService {
   constructor(private prisma: PrismaService) {}
 
+  private async assertCatalogOwnership(
+    companyId: string,
+    garmentTypeId: string,
+    fitTypeId: string,
+  ): Promise<void> {
+    const [garmentType, fitType] = await Promise.all([
+      this.prisma.garmentType.findFirst({
+        where: { id: garmentTypeId, companyId },
+      }),
+      this.prisma.fitType.findFirst({
+        where: { id: fitTypeId, companyId },
+      }),
+    ]);
+
+    if (!garmentType) {
+      throw new BadRequestException('Garment type not found in this company');
+    }
+    if (!fitType) {
+      throw new BadRequestException('Fit type not found in this company');
+    }
+  }
+
   async create(
     companyId: string,
     createProductDto: CreateProductDto,
   ): Promise<ProductResponseDto> {
-    const { garmentTypeId, fitTypeId } = createProductDto;
+    const { garmentTypeId, fitTypeId, unitCode, ...rest } = createProductDto;
 
-    // Validate garment type exists
-    const garmentType = await this.prisma.garmentType.findUnique({
-      where: { id: garmentTypeId },
-    });
-    if (!garmentType) {
-      throw new BadRequestException('Garment type not found');
-    }
-
-    // Validate fit type exists
-    const fitType = await this.prisma.fitType.findUnique({
-      where: { id: fitTypeId },
-    });
-    if (!fitType) {
-      throw new BadRequestException('Fit type not found');
-    }
+    await this.assertCatalogOwnership(companyId, garmentTypeId, fitTypeId);
 
     const product = await this.prisma.product.create({
       data: {
         companyId,
-        ...createProductDto,
+        garmentTypeId,
+        fitTypeId,
+        unitCode: unitCode ?? 'NIU',
+        ...rest,
       },
     });
 
@@ -80,24 +91,12 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
 
-    // Validate garment type if being updated
-    if (updateProductDto.garmentTypeId) {
-      const garmentType = await this.prisma.garmentType.findUnique({
-        where: { id: updateProductDto.garmentTypeId },
-      });
-      if (!garmentType) {
-        throw new BadRequestException('Garment type not found');
-      }
-    }
+    const garmentTypeId =
+      updateProductDto.garmentTypeId ?? product.garmentTypeId;
+    const fitTypeId = updateProductDto.fitTypeId ?? product.fitTypeId;
 
-    // Validate fit type if being updated
-    if (updateProductDto.fitTypeId) {
-      const fitType = await this.prisma.fitType.findUnique({
-        where: { id: updateProductDto.fitTypeId },
-      });
-      if (!fitType) {
-        throw new BadRequestException('Fit type not found');
-      }
+    if (updateProductDto.garmentTypeId || updateProductDto.fitTypeId) {
+      await this.assertCatalogOwnership(companyId, garmentTypeId, fitTypeId);
     }
 
     const updatedProduct = await this.prisma.product.update({
@@ -108,7 +107,7 @@ export class ProductsService {
     return this.mapToResponseDto(updatedProduct);
   }
 
-  async delete(id: string, companyId: string): Promise<void> {
+  async deactivate(id: string, companyId: string): Promise<ProductResponseDto> {
     const product = await this.prisma.product.findFirst({
       where: { id, companyId },
     });
@@ -117,12 +116,27 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
 
-    await this.prisma.product.delete({
+    const updatedProduct = await this.prisma.product.update({
       where: { id },
+      data: { active: false },
     });
+
+    return this.mapToResponseDto(updatedProduct);
   }
 
-  private mapToResponseDto(product: any): ProductResponseDto {
+  private mapToResponseDto(product: {
+    id: string;
+    companyId: string;
+    garmentTypeId: string;
+    fitTypeId: string;
+    modelName: string;
+    description: string | null;
+    unitCode: string;
+    sunatProductCode: string | null;
+    active: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  }): ProductResponseDto {
     return {
       id: product.id,
       companyId: product.companyId,
@@ -130,6 +144,8 @@ export class ProductsService {
       fitTypeId: product.fitTypeId,
       modelName: product.modelName,
       description: product.description || undefined,
+      unitCode: product.unitCode,
+      sunatProductCode: product.sunatProductCode || undefined,
       active: product.active,
       createdAt: product.createdAt,
       updatedAt: product.updatedAt,

@@ -1,72 +1,46 @@
 import {
   IsString,
-  IsEmail,
   MinLength,
   MaxLength,
   IsOptional,
   IsEnum,
   IsBoolean,
+  ValidateIf,
 } from 'class-validator';
 import { ApiProperty, PartialType } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-
-enum UserRole {
-  ADMIN = 'ADMIN',
-  VENDEDOR = 'VENDEDOR',
-}
+import { UserRole } from '@prisma/client';
 
 export class CreateUserDto {
-  @ApiProperty({
-    description: 'Username',
-    example: 'juan.perez',
-  })
+  @ApiProperty({ example: 'juan.perez' })
   @IsString()
   @MinLength(3)
   @MaxLength(100)
   username: string;
 
-  @ApiProperty({
-    description: 'Password',
-    example: '123456',
-  })
+  @ApiProperty({ example: '123456' })
   @IsString()
   @MinLength(6)
   @MaxLength(255)
   password: string;
 
-  @ApiProperty({
-    description: 'Full name',
-    example: 'Juan Perez García',
-  })
+  @ApiProperty({ example: 'Juan Perez García' })
   @IsString()
   @MinLength(3)
   @MaxLength(255)
   fullName: string;
 
-  @ApiProperty({
-    description: 'User role',
-    example: 'VENDEDOR',
-    enum: ['ADMIN', 'VENDEDOR'],
-  })
-  @IsEnum(['ADMIN', 'VENDEDOR'])
-  role: string;
+  @ApiProperty({ enum: UserRole, example: UserRole.VENDEDOR })
+  @IsEnum(UserRole)
+  role: UserRole;
 
-  @ApiProperty({
-    description: 'Store ID (optional, required for VENDEDOR)',
-    example: 'clhvxyzabc123',
-    required: false,
-  })
+  @ApiProperty({ required: false })
+  @ValidateIf((o) => o.role === UserRole.VENDEDOR)
   @IsString()
-  @IsOptional()
   storeId?: string;
 }
 
 export class UpdateUserDto extends PartialType(CreateUserDto) {
-  @ApiProperty({
-    description: 'User active status',
-    example: true,
-    required: false,
-  })
+  @ApiProperty({ required: false })
   @IsBoolean()
   @IsOptional()
   active?: boolean;
@@ -79,7 +53,7 @@ export class UserResponseDto {
   @ApiProperty()
   companyId: string;
 
-  @ApiProperty()
+  @ApiProperty({ required: false })
   storeId?: string;
 
   @ApiProperty()
@@ -93,6 +67,9 @@ export class UserResponseDto {
 
   @ApiProperty()
   active: boolean;
+
+  @ApiProperty({ required: false })
+  lastLoginAt?: Date;
 
   @ApiProperty()
   createdAt: Date;

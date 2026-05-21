@@ -1,81 +1,63 @@
 import {
   IsString,
-  IsUUID,
-  IsOptional,
-  IsBoolean,
-  IsDecimal,
-  IsPositive,
   MinLength,
   MaxLength,
+  IsOptional,
+  IsBoolean,
+  IsNumber,
+  Min,
 } from 'class-validator';
 import { ApiProperty, PartialType } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
 
 export class CreateProductVariantDto {
-  @ApiProperty({
-    description: 'Product ID',
-    example: 'clhvxyzabc123',
-  })
+  @ApiProperty()
   @IsString()
-  @IsUUID()
   productId: string;
 
-  @ApiProperty({
-    description: 'Color ID',
-    example: 'clhvxyzabc124',
-  })
+  @ApiProperty()
   @IsString()
-  @IsUUID()
   colorId: string;
 
-  @ApiProperty({
-    description: 'Size ID',
-    example: 'clhvxyzabc125',
-  })
+  @ApiProperty()
   @IsString()
-  @IsUUID()
   sizeId: string;
 
-  @ApiProperty({
-    description: 'SKU (unique)',
-    example: 'POL-ANG-OVER-BLK-M',
-  })
+  @ApiProperty({ example: 'POLO-NEG-M' })
   @IsString()
-  @MinLength(3)
+  @MinLength(2)
   @MaxLength(100)
   sku: string;
 
-  @ApiProperty({
-    description: 'Barcode',
-    example: '7501234567890',
-    required: false,
-  })
+  @ApiProperty({ required: false })
   @IsString()
   @IsOptional()
+  @MaxLength(100)
   barcode?: string;
 
-  @ApiProperty({
-    description: 'Retail price',
-    example: '59.99',
-  })
-  @Type(() => String)
-  @IsDecimal()
-  retailPrice: string;
+  @ApiProperty({ example: 59.9 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  retailPrice: number;
 
-  @ApiProperty({
-    description: 'Wholesale price',
-    example: '35.00',
-  })
-  @Type(() => String)
-  @IsDecimal()
-  wholesalePrice: string;
+  @ApiProperty({ example: 45.0 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  wholesalePrice: number;
+
+  @ApiProperty({ required: false })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @IsOptional()
+  costPrice?: number;
+
+  @ApiProperty({ required: false, default: true })
+  @IsBoolean()
+  @IsOptional()
+  priceIncludesIgv?: boolean;
 }
 
 export class UpdateProductVariantDto extends PartialType(CreateProductVariantDto) {
-  @ApiProperty({
-    description: 'Variant active status',
-    required: false,
-  })
+  @ApiProperty({ required: false })
   @IsBoolean()
   @IsOptional()
   active?: boolean;
@@ -86,6 +68,9 @@ export class ProductVariantResponseDto {
   id: string;
 
   @ApiProperty()
+  companyId: string;
+
+  @ApiProperty()
   productId: string;
 
   @ApiProperty()
@@ -97,7 +82,7 @@ export class ProductVariantResponseDto {
   @ApiProperty()
   sku: string;
 
-  @ApiProperty()
+  @ApiProperty({ required: false })
   barcode?: string;
 
   @ApiProperty()
@@ -105,6 +90,12 @@ export class ProductVariantResponseDto {
 
   @ApiProperty()
   wholesalePrice: string;
+
+  @ApiProperty({ required: false })
+  costPrice?: string;
+
+  @ApiProperty()
+  priceIncludesIgv: boolean;
 
   @ApiProperty()
   active: boolean;

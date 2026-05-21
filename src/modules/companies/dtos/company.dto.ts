@@ -1,36 +1,79 @@
-import { IsString, MinLength, MaxLength, Length } from 'class-validator';
+import {
+  IsString,
+  MinLength,
+  MaxLength,
+  Length,
+  IsOptional,
+  IsBoolean,
+  Matches,
+} from 'class-validator';
 import { ApiProperty, PartialType } from '@nestjs/swagger';
 
 export class CreateCompanyDto {
-  @ApiProperty({
-    description: 'Company name',
-    example: 'Tiendas Fashion Perú',
-  })
+  @ApiProperty({ example: 'Tiendas Fashion Perú S.A.C.' })
   @IsString()
   @MinLength(3)
   @MaxLength(255)
-  name: string;
+  legalName: string;
 
-  @ApiProperty({
-    description: 'RUC (11 digits)',
-    example: '20123456789',
-  })
+  @ApiProperty({ example: 'Fashion Perú' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(255)
+  tradeName: string;
+
+  @ApiProperty({ example: '20123456789' })
   @IsString()
   @Length(11, 11)
   ruc: string;
+
+  @ApiProperty({ example: 'Av. Javier Prado 123, San Isidro, Lima' })
+  @IsString()
+  @MinLength(5)
+  @MaxLength(500)
+  fiscalAddress: string;
+
+  @ApiProperty({ example: '150131' })
+  @IsString()
+  @Length(6, 6)
+  @Matches(/^\d{6}$/)
+  ubigeo: string;
 }
 
-export class UpdateCompanyDto extends PartialType(CreateCompanyDto) {}
+export class UpdateCompanyDto extends PartialType(CreateCompanyDto) {
+  @ApiProperty({ required: false })
+  @IsBoolean()
+  @IsOptional()
+  active?: boolean;
+}
 
 export class CompanyResponseDto {
   @ApiProperty()
   id: string;
 
   @ApiProperty()
-  name: string;
+  ruc: string;
 
   @ApiProperty()
-  ruc: string;
+  legalName: string;
+
+  @ApiProperty()
+  tradeName: string;
+
+  @ApiProperty()
+  fiscalAddress: string;
+
+  @ApiProperty()
+  ubigeo: string;
+
+  @ApiProperty()
+  currency: string;
+
+  @ApiProperty()
+  timezone: string;
+
+  @ApiProperty()
+  active: boolean;
 
   @ApiProperty()
   createdAt: Date;

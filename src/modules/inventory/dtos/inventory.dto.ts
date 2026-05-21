@@ -1,53 +1,63 @@
 import {
   IsString,
-  IsUUID,
   IsInt,
-  IsPositive,
   Min,
   IsOptional,
+  IsEnum,
+  MaxLength,
 } from 'class-validator';
 import { ApiProperty, PartialType } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { InventoryMovementType } from '@prisma/client';
 
 export class CreateInventoryDto {
-  @ApiProperty({
-    description: 'Product variant ID',
-    example: 'clhvxyzabc123',
-  })
+  @ApiProperty()
   @IsString()
-  @IsUUID()
   variantId: string;
 
-  @ApiProperty({
-    description: 'Store ID',
-    example: 'clhvxyzabc124',
-  })
+  @ApiProperty()
   @IsString()
-  @IsUUID()
   storeId: string;
 
-  @ApiProperty({
-    description: 'Stock quantity',
-    example: 50,
-  })
-  @Type(() => Number)
+  @ApiProperty({ example: 0 })
   @IsInt()
   @Min(0)
   stock: number;
 
-  @ApiProperty({
-    description: 'Minimum stock level',
-    example: 10,
-    required: false,
-  })
-  @Type(() => Number)
+  @ApiProperty({ required: false, example: 5 })
   @IsInt()
   @Min(0)
   @IsOptional()
   minimumStock?: number;
 }
 
-export class UpdateInventoryDto extends PartialType(CreateInventoryDto) {}
+export class UpdateInventoryDto {
+  @ApiProperty({ required: false })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  minimumStock?: number;
+}
+
+export class StockAdjustmentDto {
+  @ApiProperty({ enum: InventoryMovementType })
+  @IsEnum(InventoryMovementType)
+  type: InventoryMovementType;
+
+  @ApiProperty({
+    description:
+      'IN/OUT/SALE: cantidad a mover. ADJUST: stock final deseado',
+    example: 10,
+  })
+  @IsInt()
+  @Min(1)
+  quantity: number;
+
+  @ApiProperty({ required: false })
+  @IsString()
+  @IsOptional()
+  @MaxLength(500)
+  notes?: string;
+}
 
 export class InventoryResponseDto {
   @ApiProperty()
@@ -63,8 +73,40 @@ export class InventoryResponseDto {
   stock: number;
 
   @ApiProperty()
+  reservedStock: number;
+
+  @ApiProperty()
   minimumStock: number;
 
   @ApiProperty()
+  createdAt: Date;
+
+  @ApiProperty()
   updatedAt: Date;
+}
+
+export class InventoryMovementResponseDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  inventoryId: string;
+
+  @ApiProperty()
+  type: InventoryMovementType;
+
+  @ApiProperty()
+  quantityDelta: number;
+
+  @ApiProperty()
+  stockBefore: number;
+
+  @ApiProperty()
+  stockAfter: number;
+
+  @ApiProperty({ required: false })
+  notes?: string;
+
+  @ApiProperty()
+  createdAt: Date;
 }

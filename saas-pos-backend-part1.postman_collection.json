@@ -2,8 +2,18 @@
   "info": {
     "_postman_id": "saas-pos-backend-part1",
     "name": "SaaS POS Backend API - Part 1",
-    "description": "API Backend for Peruvian POS/E-invoicing System for Clothing Stores",
+    "description": "Colección para probar Parte 1 (multi-tenant, inventario con movimientos).\n\n**Requisitos**\n1. `npm run prisma:migrate:dev` y `npm run prisma:seed`\n2. `npm run start:dev` → http://localhost:3000\n3. Variables de colección (icono ⚙): `onboardingApiKey` = valor de `.env` `ONBOARDING_API_KEY`\n\n**Login:** ruc `{{ruc}}`, usuario `{{adminUsername}}`, password `{{adminPassword}}` (mismos valores que en tu `.env`)\n\n**IDs de catálogo:** tras el seed, abre Prisma Studio y copia un `garmentTypeId`, `fitTypeId`, `colorId`, `sizeId` de tu empresa a las variables de colección (no hay API de listado de catálogos aún).\n\n**Orden sugerido:** Auth → Companies → Stores → Users → Products → Variants → Inventory → carpeta `Flujo E2E Part 1`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
@@ -16,48 +26,201 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) {",
-                  "    var jsonData = pm.response.json();",
-                  "    pm.environment.set('accessToken', jsonData.accessToken);",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('accessToken', json.accessToken);",
+                  "  console.log('accessToken guardado');",
                   "}"
-                ]
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ruc\": \"{{ruc}}\",\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Login por empresa (RUC) + usuario. Guarda `accessToken` automáticamente."
+          }
+        },
+        {
+          "name": "Get Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const u = pm.response.json();",
+                  "  pm.collectionVariables.set('companyId', u.companyId);",
+                  "  if (u.storeId) pm.collectionVariables.set('storeId', u.storeId);",
+                  "  pm.collectionVariables.set('userId', u.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/profile",
+            "description": "Guarda companyId, storeId (si aplica) y userId en variables."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Companies",
+      "item": [
+        {
+          "name": "Register Company (onboarding)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const c = pm.response.json();",
+                  "  pm.collectionVariables.set('companyId', c.id);",
+                  "  pm.collectionVariables.set('ruc', c.ruc);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-onboarding-key", "value": "{{onboardingApiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"legalName\": \"Demo Retail S.A.C.\",\n  \"tradeName\": \"Demo Retail\",\n  \"ruc\": \"20601030013\",\n  \"fiscalAddress\": \"Av. Arequipa 123, Lima\",\n  \"ubigeo\": \"150101\"\n}"
+            },
+            "url": "{{baseUrl}}/companies",
+            "description": "Solo con header `x-onboarding-key`. RUC de ejemplo con dígito válido. No uses si ya tienes seed."
+          }
+        },
+        {
+          "name": "Get My Company",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('companyId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/companies/me"
+          }
+        },
+        {
+          "name": "Update My Company",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tradeName\": \"Fashion Perú Actualizado\"\n}"
+            },
+            "url": "{{baseUrl}}/companies/{{companyId}}",
+            "description": "Solo ADMIN. `id` debe ser el companyId del JWT."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stores",
+      "item": [
+        {
+          "name": "Create Store",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('storeId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
               }
             }
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+              "raw": "{\n  \"code\": \"LOC-02\",\n  \"name\": \"Tienda Surco\",\n  \"address\": \"Av. Caminos del Inca 456, Surco\",\n  \"ubigeo\": \"150140\"\n}"
             },
-            "url": {
-              "raw": "{{baseUrl}}/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "login"]
-            }
+            "url": "{{baseUrl}}/stores"
           }
         },
         {
-          "name": "Get Profile",
+          "name": "Get All Stores",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const stores = pm.response.json();",
+                  "  if (stores.length && !pm.collectionVariables.get('storeId')) {",
+                  "    pm.collectionVariables.set('storeId', stores[0].id);",
+                  "  }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/auth/profile",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "profile"]
-            }
+            "url": "{{baseUrl}}/stores"
+          }
+        },
+        {
+          "name": "Get Store by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/stores/{{storeId}}"
+          }
+        },
+        {
+          "name": "Update Store",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tienda Principal Actualizada\"\n}"
+            },
+            "url": "{{baseUrl}}/stores/{{storeId}}"
+          }
+        },
+        {
+          "name": "Deactivate Store",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/stores/{{storeId}}/deactivate",
+            "description": "Soft delete. Falla si hay usuarios activos en el local."
           }
         }
       ]
@@ -66,104 +229,64 @@
       "name": "Users",
       "item": [
         {
-          "name": "Get All Users",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+          "name": "Create User (VENDEDOR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('vendedorUserId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
               }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["users"]
             }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"caja.surco\",\n  \"password\": \"123456\",\n  \"fullName\": \"Caja Surco\",\n  \"role\": \"VENDEDOR\",\n  \"storeId\": \"{{storeId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/users",
+            "description": "ADMIN only. VENDEDOR requiere storeId de la misma empresa."
           }
         },
         {
-          "name": "Create User",
+          "name": "Get All Users",
           "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"juan.perez\",\n  \"password\": \"123456\",\n  \"fullName\": \"Juan Pérez García\",\n  \"role\": \"VENDEDOR\",\n  \"storeId\": \"clhvxyzabc123\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["users"]
-            }
+            "method": "GET",
+            "url": "{{baseUrl}}/users",
+            "description": "ADMIN only."
           }
         },
         {
           "name": "Get User by ID",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/users/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["users", ":id"]
-            }
+            "url": "{{baseUrl}}/users/{{userId}}"
           }
         },
         {
           "name": "Update User",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fullName\": \"Juan Pérez García Updated\",\n  \"active\": true\n}"
+              "raw": "{\n  \"fullName\": \"Administrador Actualizado\"\n}"
             },
-            "url": {
-              "raw": "{{baseUrl}}/users/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["users", ":id"]
-            }
+            "url": "{{baseUrl}}/users/{{userId}}"
           }
         },
         {
-          "name": "Delete User",
+          "name": "Deactivate User",
           "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/users/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["users", ":id"]
-            }
+            "method": "PATCH",
+            "url": "{{baseUrl}}/users/{{userId}}/deactivate",
+            "description": "Reemplaza DELETE físico."
           }
         }
       ]
@@ -172,104 +295,62 @@
       "name": "Products",
       "item": [
         {
-          "name": "Get All Products",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+          "name": "Create Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('productId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
               }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/products",
-              "host": ["{{baseUrl}}"],
-              "path": ["products"]
             }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"garmentTypeId\": \"{{garmentTypeId}}\",\n  \"fitTypeId\": \"{{fitTypeId}}\",\n  \"modelName\": \"Polo Oversize Ángel\",\n  \"description\": \"Polera premium algodón 100%\",\n  \"unitCode\": \"NIU\",\n  \"sunatProductCode\": null\n}"
+            },
+            "url": "{{baseUrl}}/products",
+            "description": "ADMIN. Define garmentTypeId, fitTypeId desde Prisma Studio (post-seed)."
           }
         },
         {
-          "name": "Create Product",
+          "name": "Get All Products",
           "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"garmentTypeId\": \"clhvxyzabc123\",\n  \"fitTypeId\": \"clhvxyzabc124\",\n  \"modelName\": \"Ángel\",\n  \"description\": \"Polera premium de algodón 100% diseño exclusivo\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/products",
-              "host": ["{{baseUrl}}"],
-              "path": ["products"]
-            }
+            "method": "GET",
+            "url": "{{baseUrl}}/products"
           }
         },
         {
           "name": "Get Product by ID",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/products/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["products", ":id"]
-            }
+            "url": "{{baseUrl}}/products/{{productId}}"
           }
         },
         {
           "name": "Update Product",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"description\": \"Polera premium de algodón 100% diseño exclusivo - Actualizado\",\n  \"active\": true\n}"
+              "raw": "{\n  \"description\": \"Descripción actualizada\"\n}"
             },
-            "url": {
-              "raw": "{{baseUrl}}/products/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["products", ":id"]
-            }
+            "url": "{{baseUrl}}/products/{{productId}}"
           }
         },
         {
-          "name": "Delete Product",
+          "name": "Deactivate Product",
           "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/products/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["products", ":id"]
-            }
+            "method": "PATCH",
+            "url": "{{baseUrl}}/products/{{productId}}/deactivate"
           }
         }
       ]
@@ -278,104 +359,61 @@
       "name": "Product Variants",
       "item": [
         {
-          "name": "Get All Variants",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+          "name": "Create Variant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('variantId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
               }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/product-variants",
-              "host": ["{{baseUrl}}"],
-              "path": ["product-variants"]
             }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"colorId\": \"{{colorId}}\",\n  \"sizeId\": \"{{sizeId}}\",\n  \"sku\": \"POLO-ANG-NEG-M\",\n  \"barcode\": \"7501234567890\",\n  \"retailPrice\": 59.9,\n  \"wholesalePrice\": 45,\n  \"costPrice\": 30,\n  \"priceIncludesIgv\": true\n}"
+            },
+            "url": "{{baseUrl}}/product-variants"
           }
         },
         {
-          "name": "Create Variant",
+          "name": "Get All Variants",
           "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"productId\": \"clhvxyzabc123\",\n  \"colorId\": \"clhvxyzabc124\",\n  \"sizeId\": \"clhvxyzabc125\",\n  \"sku\": \"POL-ANG-OVER-BLK-M\",\n  \"barcode\": \"7501234567890\",\n  \"retailPrice\": \"59.99\",\n  \"wholesalePrice\": \"35.00\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/product-variants",
-              "host": ["{{baseUrl}}"],
-              "path": ["product-variants"]
-            }
+            "method": "GET",
+            "url": "{{baseUrl}}/product-variants"
           }
         },
         {
           "name": "Get Variant by ID",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/product-variants/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["product-variants", ":id"]
-            }
+            "url": "{{baseUrl}}/product-variants/{{variantId}}"
           }
         },
         {
           "name": "Update Variant",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"retailPrice\": \"64.99\",\n  \"wholesalePrice\": \"38.00\"\n}"
+              "raw": "{\n  \"retailPrice\": 64.9,\n  \"wholesalePrice\": 48\n}"
             },
-            "url": {
-              "raw": "{{baseUrl}}/product-variants/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["product-variants", ":id"]
-            }
+            "url": "{{baseUrl}}/product-variants/{{variantId}}"
           }
         },
         {
-          "name": "Delete Variant",
+          "name": "Deactivate Variant",
           "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/product-variants/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["product-variants", ":id"]
-            }
+            "method": "PATCH",
+            "url": "{{baseUrl}}/product-variants/{{variantId}}/deactivate"
           }
         }
       ]
@@ -384,67 +422,47 @@
       "name": "Inventory",
       "item": [
         {
+          "name": "Create Inventory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('inventoryId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variantId\": \"{{variantId}}\",\n  \"storeId\": \"{{storeId}}\",\n  \"stock\": 0,\n  \"minimumStock\": 5\n}"
+            },
+            "url": "{{baseUrl}}/inventory",
+            "description": "Crear registro con stock inicial 0; luego usar stock-adjustments para ingresar unidades."
+          }
+        },
+        {
           "name": "Get All Inventory",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/inventory",
-              "host": ["{{baseUrl}}"],
-              "path": ["inventory"]
-            }
+            "url": "{{baseUrl}}/inventory"
           }
         },
         {
           "name": "Get Inventory by Store",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
             "url": {
-              "raw": "{{baseUrl}}/inventory?storeId=clhvxyzabc123",
+              "raw": "{{baseUrl}}/inventory?storeId={{storeId}}",
               "host": ["{{baseUrl}}"],
               "path": ["inventory"],
-              "query": [
-                {
-                  "key": "storeId",
-                  "value": "clhvxyzabc123"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Create Inventory",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"variantId\": \"clhvxyzabc123\",\n  \"storeId\": \"clhvxyzabc124\",\n  \"stock\": 50,\n  \"minimumStock\": 10\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/inventory",
-              "host": ["{{baseUrl}}"],
-              "path": ["inventory"]
+              "query": [{ "key": "storeId", "value": "{{storeId}}" }]
             }
           }
         },
@@ -452,74 +470,269 @@
           "name": "Get Inventory by ID",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/inventory/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["inventory", ":id"]
-            }
+            "url": "{{baseUrl}}/inventory/{{inventoryId}}"
           }
         },
         {
-          "name": "Update Inventory",
+          "name": "Update Minimum Stock",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"stock\": 35,\n  \"minimumStock\": 5\n}"
+              "raw": "{\n  \"minimumStock\": 10\n}"
             },
-            "url": {
-              "raw": "{{baseUrl}}/inventory/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["inventory", ":id"]
-            }
+            "url": "{{baseUrl}}/inventory/{{inventoryId}}",
+            "description": "PATCH ya no modifica `stock` directo."
           }
         },
         {
-          "name": "Delete Inventory",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{accessToken}}"
+          "name": "Stock Adjustment - IN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const m = pm.response.json();",
+                  "  console.log('Stock después:', m.stockAfter);",
+                  "}"
+                ],
+                "type": "text/javascript"
               }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/inventory/:id",
-              "host": ["{{baseUrl}}"],
-              "path": ["inventory", ":id"]
             }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"IN\",\n  \"quantity\": 50,\n  \"notes\": \"Ingreso inicial de mercadería\"\n}"
+            },
+            "url": "{{baseUrl}}/inventory/{{inventoryId}}/stock-adjustments"
+          }
+        },
+        {
+          "name": "Stock Adjustment - OUT",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"OUT\",\n  \"quantity\": 2,\n  \"notes\": \"Merma / salida manual\"\n}"
+            },
+            "url": "{{baseUrl}}/inventory/{{inventoryId}}/stock-adjustments"
+          }
+        },
+        {
+          "name": "Stock Adjustment - ADJUST (ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ADJUST\",\n  \"quantity\": 48,\n  \"notes\": \"Ajuste por conteo físico (stock final = 48)\"\n}"
+            },
+            "url": "{{baseUrl}}/inventory/{{inventoryId}}/stock-adjustments",
+            "description": "ADJUST: `quantity` = stock final deseado. Solo ADMIN."
+          }
+        },
+        {
+          "name": "Get Inventory Movements",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/inventory/{{inventoryId}}/movements"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Flujo E2E Part 1",
+      "description": "Ejecuta en orden (Collection Runner). Antes: seed + pegar IDs de catálogo en variables.",
+      "item": [
+        {
+          "name": "1. Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login OK', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('accessToken', pm.response.json().accessToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ruc\": \"{{ruc}}\",\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "2. Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const u = pm.response.json();",
+                  "pm.collectionVariables.set('companyId', u.companyId);",
+                  "if (u.storeId) pm.collectionVariables.set('storeId', u.storeId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/auth/profile" }
+        },
+        {
+          "name": "3. List Stores",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const s = pm.response.json();",
+                  "if (s.length) pm.collectionVariables.set('storeId', s[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/stores" }
+        },
+        {
+          "name": "4. Create Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('productId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"garmentTypeId\": \"{{garmentTypeId}}\",\n  \"fitTypeId\": \"{{fitTypeId}}\",\n  \"modelName\": \"Polo Test E2E\",\n  \"description\": \"Producto de prueba flujo\"\n}"
+            },
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "5. Create Variant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.collectionVariables.set('variantId', pm.response.json().id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"colorId\": \"{{colorId}}\",\n  \"sizeId\": \"{{sizeId}}\",\n  \"sku\": \"E2E-POLO-NEG-M\",\n  \"retailPrice\": 49.9,\n  \"wholesalePrice\": 35\n}"
+            },
+            "url": "{{baseUrl}}/product-variants"
+          }
+        },
+        {
+          "name": "6. Create Inventory + IN 50",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('inventoryId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variantId\": \"{{variantId}}\",\n  \"storeId\": \"{{storeId}}\",\n  \"stock\": 0,\n  \"minimumStock\": 5\n}"
+            },
+            "url": "{{baseUrl}}/inventory"
+          }
+        },
+        {
+          "name": "7. Stock IN",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"IN\",\n  \"quantity\": 50,\n  \"notes\": \"E2E ingreso\"\n}"
+            },
+            "url": "{{baseUrl}}/inventory/{{inventoryId}}/stock-adjustments"
+          }
+        },
+        {
+          "name": "8. Verify Movements",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Hay movimientos', () => {",
+                  "  pm.expect(pm.response.json().length).to.be.above(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/inventory/{{inventoryId}}/movements"
           }
         }
       ]
     }
   ],
   "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:3000/api/v1",
-      "type": "string"
-    },
-    {
-      "key": "accessToken",
-      "value": "",
-      "type": "string"
-    }
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "onboardingApiKey", "value": "dev-onboarding-key-change-in-production" },
+    { "key": "ruc", "value": "20123456789" },
+    { "key": "adminUsername", "value": "" },
+    { "key": "adminPassword", "value": "" },
+    { "key": "companyId", "value": "" },
+    { "key": "storeId", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "vendedorUserId", "value": "" },
+    { "key": "garmentTypeId", "value": "" },
+    { "key": "fitTypeId", "value": "" },
+    { "key": "colorId", "value": "" },
+    { "key": "sizeId", "value": "" },
+    { "key": "productId", "value": "" },
+    { "key": "variantId", "value": "" },
+    { "key": "inventoryId", "value": "" }
   ]
 }

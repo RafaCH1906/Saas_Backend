@@ -1,114 +1,67 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
-async function main() {
-  console.log('🌱 Starting seed...');
+const LEGACY_DEMO_ADMIN_USERNAME = 'admin';
 
-  // Create default company
-  const company = await prisma.company.upsert({
-    where: { ruc: '20123456789' },
-    update: {},
-    create: {
-      name: 'Tiendas Fashion Perú',
-      ruc: '20123456789',
-    },
-  });
-  console.log('✓ Company created:', company.id);
+function getAdminConfigFromEnv():
+  | { username: string; password: string; fullName: string }
+  | null {
+  const username = process.env.ADMIN_USERNAME?.trim();
+  const password = process.env.ADMIN_PASSWORD;
+  const fullName =
+    process.env.ADMIN_FULL_NAME?.trim() || 'Administrador del Sistema';
 
-  // Create default store
-  const store = await prisma.store.upsert({
-    where: {
-      id: company.id + '-default-store', // Simple ID for default store
-    },
-    update: {},
-    create: {
-      id: company.id + '-default-store',
-      companyId: company.id,
-      name: 'Tienda Principal',
-      address: 'Av. Javier Prado 123, San Isidro, Lima',
-    },
-  });
-  console.log('✓ Store created:', store.id);
+  if (!username || !password) {
+    return null;
+  }
 
-  // Create admin user
-  const adminPasswordHash = await bcrypt.hash('admin123', 10);
-  const adminUser = await prisma.user.upsert({
-    where: { username: 'admin' },
-    update: {},
-    create: {
-      companyId: company.id,
-      storeId: store.id,
-      username: 'admin',
-      passwordHash: adminPasswordHash,
-      fullName: 'Administrador del Sistema',
-      role: 'ADMIN',
-      active: true,
-    },
-  });
-  console.log('✓ Admin user created:', adminUser.id);
+  if (password.length < 8) {
+    throw new Error(
+      'ADMIN_PASSWORD debe tener al menos 8 caracteres. Configúralo solo en .env (nunca en el repo).',
+    );
+  }
 
-  // Create garment types
-  const garmentTypes = [
-    { name: 'Polo' },
-    { name: 'Polera' },
-    { name: 'Camisa' },
-    { name: 'Pantalón' },
-    { name: 'Shorts' },
-  ];
+  return { username, password, fullName };
+}
 
-  for (const garmentType of garmentTypes) {
+async function seedCatalogs(companyId: string) {
+  const garmentTypes = ['Polo', 'Polera', 'Camisa', 'Pantalón', 'Shorts'];
+  for (const name of garmentTypes) {
     await prisma.garmentType.upsert({
-      where: { name: garmentType.name },
+      where: { companyId_name: { companyId, name } },
       update: {},
-      create: garmentType,
+      create: { companyId, name },
     });
   }
-  console.log('✓ Garment types created');
 
-  // Create fit types
-  const fitTypes = [
-    { name: 'Oversize' },
-    { name: 'Boxyfit' },
-    { name: 'Regular' },
-    { name: 'Slim' },
-    { name: 'Comfort' },
-  ];
-
-  for (const fitType of fitTypes) {
+  const fitTypes = ['Oversize', 'Boxyfit', 'Regular', 'Slim', 'Comfort'];
+  for (const name of fitTypes) {
     await prisma.fitType.upsert({
-      where: { name: fitType.name },
+      where: { companyId_name: { companyId, name } },
       update: {},
-      create: fitType,
+      create: { companyId, name },
     });
   }
-  console.log('✓ Fit types created');
 
-  // Create colors
   const colors = [
     { name: 'Negro', hexCode: '#000000' },
     { name: 'Blanco', hexCode: '#FFFFFF' },
     { name: 'Rojo', hexCode: '#FF0000' },
     { name: 'Azul', hexCode: '#0000FF' },
     { name: 'Verde', hexCode: '#00FF00' },
-    { name: 'Amarillo', hexCode: '#FFFF00' },
     { name: 'Gris', hexCode: '#808080' },
-    { name: 'Beige', hexCode: '#F5F5DC' },
-    { name: 'Marrón', hexCode: '#A52A2A' },
-    { name: 'Naranja', hexCode: '#FFA500' },
   ];
 
   for (const color of colors) {
     await prisma.color.upsert({
-      where: { hexCode: color.hexCode },
+      where: { companyId_hexCode: { companyId, hexCode: color.hexCode } },
       update: {},
-      create: color,
+      create: { companyId, ...color },
     });
   }
-  console.log('✓ Colors created');
 
-  // Create sizes
   const sizes = [
     { name: 'XS', sortOrder: 1 },
     { name: 'S', sortOrder: 2 },
@@ -116,17 +69,104 @@ async function main() {
     { name: 'L', sortOrder: 4 },
     { name: 'XL', sortOrder: 5 },
     { name: 'XXL', sortOrder: 6 },
-    { name: 'XXXL', sortOrder: 7 },
   ];
 
   for (const size of sizes) {
     await prisma.size.upsert({
-      where: { name: size.name },
+      where: { companyId_name: { companyId, name: size.name } },
       update: {},
-      create: size,
+      create: { companyId, ...size },
     });
   }
-  console.log('✓ Sizes created');
+}
+
+async function seedAdminUser(companyId: string) {
+  const adminConfig = getAdminConfigFromEnv();
+
+  if (!adminConfig) {
+    console.warn(
+      '⚠ Admin omitido: define ADMIN_USERNAME y ADMIN_PASSWORD en tu archivo .env',
+    );
+    return;
+  }
+
+  const { username, password, fullName } = adminConfig;
+  const passwordHash = await bcrypt.hash(password, 10);
+
+  // Quitar usuario demo legado (username/password que estaban en el repo)
+  if (username !== LEGACY_DEMO_ADMIN_USERNAME) {
+    await prisma.user.deleteMany({
+      where: {
+        companyId,
+        username: LEGACY_DEMO_ADMIN_USERNAME,
+      },
+    });
+    console.log(`✓ Usuario demo legado "${LEGACY_DEMO_ADMIN_USERNAME}" eliminado`);
+  }
+
+  const adminUser = await prisma.user.upsert({
+    where: {
+      companyId_username: { companyId, username },
+    },
+    update: {
+      passwordHash,
+      fullName,
+      role: UserRole.ADMIN,
+      storeId: null,
+      active: true,
+    },
+    create: {
+      companyId,
+      username,
+      passwordHash,
+      fullName,
+      role: UserRole.ADMIN,
+      active: true,
+    },
+  });
+
+  console.log(`✓ Admin user (${username}):`, adminUser.id);
+  console.log(
+    `   Login: ruc=${process.env.SEED_COMPANY_RUC}, username=${username}, password=<ADMIN_PASSWORD en .env>`,
+  );
+}
+
+async function main() {
+  console.log('🌱 Starting seed...');
+
+  const seedRuc = process.env.SEED_COMPANY_RUC?.trim() || '20123456789';
+
+  const company = await prisma.company.upsert({
+    where: { ruc: seedRuc },
+    update: {},
+    create: {
+      ruc: seedRuc,
+      legalName: 'Tiendas Fashion Perú S.A.C.',
+      tradeName: 'Fashion Perú',
+      fiscalAddress: 'Av. Javier Prado 123, San Isidro, Lima',
+      ubigeo: '150131',
+    },
+  });
+  console.log('✓ Company:', company.id, `(RUC ${seedRuc})`);
+
+  const store = await prisma.store.upsert({
+    where: {
+      companyId_code: { companyId: company.id, code: 'LOC-01' },
+    },
+    update: {},
+    create: {
+      companyId: company.id,
+      code: 'LOC-01',
+      name: 'Tienda Principal',
+      address: 'Av. Javier Prado 123, San Isidro, Lima',
+      ubigeo: '150131',
+    },
+  });
+  console.log('✓ Store:', store.id);
+
+  await seedAdminUser(company.id);
+  await seedCatalogs(company.id);
+  console.log('✓ Catalogs seeded for company');
 
   console.log('✅ Seed completed!');
 }

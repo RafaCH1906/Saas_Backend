@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -11,19 +8,30 @@ datasource db {
 }
 
 // ============================================
-// AUTH & USERS
+// TENANT & USERS
 // ============================================
 
 model Company {
-  id        String   @id @default(cuid())
-  name      String   @db.VarChar(255)
-  ruc       String   @unique @db.VarChar(11)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String   @id @default(cuid())
+  ruc           String   @unique @db.VarChar(11)
+  legalName     String   @db.VarChar(255)
+  tradeName     String   @db.VarChar(255)
+  fiscalAddress String   @db.VarChar(500)
+  ubigeo        String   @db.VarChar(6)
+  currency      String   @default("PEN") @db.VarChar(3)
+  timezone      String   @default("America/Lima") @db.VarChar(50)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  stores Store[]
-  users  User[]
-  products Product[]
+  stores       Store[]
+  users        User[]
+  products     Product[]
+  garmentTypes GarmentType[]
+  fitTypes     FitType[]
+  colors       Color[]
+  sizes        Size[]
+  variants     ProductVariant[]
 
   @@map("companies")
 }
@@ -31,15 +39,20 @@ model Company {
 model Store {
   id        String   @id @default(cuid())
   companyId String
+  code      String   @db.VarChar(20)
   name      String   @db.VarChar(255)
   address   String   @db.VarChar(500)
+  ubigeo    String   @db.VarChar(6)
+  active    Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  users   User[]
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  users       User[]
   inventories Inventory[]
 
+  @@unique([companyId, code])
+  @@unique([companyId, name])
   @@index([companyId])
   @@map("stores")
 }
@@ -50,68 +63,88 @@ enum UserRole {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  companyId    String
-  storeId      String?
-  username     String   @unique @db.VarChar(100)
-  passwordHash String   @db.VarChar(255)
-  fullName     String   @db.VarChar(255)
-  role         UserRole @default(VENDEDOR)
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String    @id @default(cuid())
+  companyId        String
+  storeId          String?
+  username         String    @db.VarChar(100)
+  passwordHash     String    @db.VarChar(255)
+  fullName         String    @db.VarChar(255)
+  role             UserRole  @default(VENDEDOR)
+  active           Boolean   @default(true)
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  store   Store?  @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  store              Store?              @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  inventoryMovements InventoryMovement[]
 
+  @@unique([companyId, username])
   @@index([companyId])
   @@index([storeId])
   @@map("users")
 }
 
 // ============================================
-// PRODUCT ATTRIBUTES
+// PRODUCT CATALOGS (per tenant)
 // ============================================
 
 model GarmentType {
   id        String   @id @default(cuid())
-  name      String   @unique @db.VarChar(100)
+  companyId String
+  name      String   @db.VarChar(100)
   createdAt DateTime @default(now())
 
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   products Product[]
 
+  @@unique([companyId, name])
+  @@index([companyId])
   @@map("garment_types")
 }
 
 model FitType {
   id        String   @id @default(cuid())
-  name      String   @unique @db.VarChar(100)
+  companyId String
+  name      String   @db.VarChar(100)
   createdAt DateTime @default(now())
 
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   products Product[]
 
+  @@unique([companyId, name])
+  @@index([companyId])
   @@map("fit_types")
 }
 
 model Color {
   id        String   @id @default(cuid())
-  name      String   @unique @db.VarChar(100)
-  hexCode   String   @unique @db.VarChar(7)
+  companyId String
+  name      String   @db.VarChar(100)
+  hexCode   String   @db.VarChar(7)
   createdAt DateTime @default(now())
 
+  company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   variants ProductVariant[]
 
+  @@unique([companyId, name])
+  @@unique([companyId, hexCode])
+  @@index([companyId])
   @@map("colors")
 }
 
 model Size {
   id        String   @id @default(cuid())
-  name      String   @unique @db.VarChar(50)
+  companyId String
+  name      String   @db.VarChar(50)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
 
+  company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   variants ProductVariant[]
 
+  @@unique([companyId, name])
+  @@index([companyId])
   @@map("sizes")
 }
 
@@ -120,48 +153,55 @@ model Size {
 // ============================================
 
 model Product {
-  id              String   @id @default(cuid())
-  companyId       String
-  garmentTypeId   String
-  fitTypeId       String
-  modelName       String   @db.VarChar(255)
-  description     String?  @db.Text
-  active          Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                String   @id @default(cuid())
+  companyId         String
+  garmentTypeId     String
+  fitTypeId         String
+  modelName         String   @db.VarChar(255)
+  description       String?  @db.Text
+  sunatProductCode  String?  @db.VarChar(20)
+  unitCode          String   @default("NIU") @db.VarChar(10)
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  garmentType GarmentType  @relation(fields: [garmentTypeId], references: [id])
-  fitType     FitType      @relation(fields: [fitTypeId], references: [id])
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  garmentType GarmentType      @relation(fields: [garmentTypeId], references: [id])
+  fitType     FitType          @relation(fields: [fitTypeId], references: [id])
   variants    ProductVariant[]
 
-  @@index([companyId])
-  @@index([garmentTypeId])
-  @@index([fitTypeId])
+  @@unique([companyId, modelName, garmentTypeId, fitTypeId])
+  @@index([companyId, active])
   @@map("products")
 }
 
 model ProductVariant {
   id               String   @id @default(cuid())
+  companyId        String
   productId        String
   colorId          String
   sizeId           String
-  sku              String   @unique @db.VarChar(100)
-  barcode          String?  @unique @db.VarChar(100)
-  retailPrice      Decimal  @db.Decimal(10, 2)
-  wholesalePrice   Decimal  @db.Decimal(10, 2)
+  sku              String   @db.VarChar(100)
+  barcode          String?  @db.VarChar(100)
+  retailPrice      Decimal  @db.Decimal(12, 2)
+  wholesalePrice   Decimal  @db.Decimal(12, 2)
+  costPrice        Decimal? @db.Decimal(12, 2)
+  priceIncludesIgv Boolean  @default(true)
   active           Boolean  @default(true)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
-  color       Color        @relation(fields: [colorId], references: [id])
-  size        Size         @relation(fields: [sizeId], references: [id])
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  color       Color       @relation(fields: [colorId], references: [id])
+  size        Size        @relation(fields: [sizeId], references: [id])
   inventories Inventory[]
 
+  @@unique([companyId, sku])
+  @@unique([productId, colorId, sizeId])
+  @@unique([companyId, barcode])
+  @@index([companyId])
   @@index([productId])
-  @@index([colorId])
-  @@index([sizeId])
   @@map("product_variants")
 }
 
@@ -170,17 +210,48 @@ model ProductVariant {
 // ============================================
 
 model Inventory {
-  id           String   @id @default(cuid())
-  variantId    String
-  storeId      String
-  stock        Int      @default(0)
-  minimumStock Int      @default(0)
-  updatedAt    DateTime @updatedAt
+  id             String   @id @default(cuid())
+  variantId      String
+  storeId        String
+  stock          Int      @default(0)
+  reservedStock  Int      @default(0)
+  minimumStock   Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
-  store   Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  variant   ProductVariant      @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  store     Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  movements InventoryMovement[]
 
   @@unique([variantId, storeId])
   @@index([storeId])
   @@map("inventories")
+}
+
+enum InventoryMovementType {
+  IN
+  OUT
+  ADJUST
+  SALE
+  TRANSFER
+}
+
+model InventoryMovement {
+  id            String                @id @default(cuid())
+  inventoryId   String
+  userId        String
+  type          InventoryMovementType
+  quantityDelta Int
+  stockBefore   Int
+  stockAfter    Int
+  notes         String?               @db.VarChar(500)
+  createdAt     DateTime              @default(now())
+
+  inventory Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([inventoryId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("inventory_movements")
 }

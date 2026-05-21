@@ -45,25 +45,25 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
+  private readonly httpExceptionFilter = new HttpExceptionFilter();
+
   catch(exception: unknown, host: ArgumentsHost) {
+    if (exception instanceof HttpException) {
+      return this.httpExceptionFilter.catch(exception, host);
+    }
+
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    const status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let errorMessage = 'Internal server error';
-
-    if (exception instanceof Error) {
-      errorMessage = exception.message;
-    }
-
     const errorResponse: ErrorResponse = {
-      error: errorMessage,
-      statusCode: status,
+      error:
+        exception instanceof Error ? exception.message : 'Internal server error',
+      statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
       timestamp: new Date().toISOString(),
       path: request.url,
     };
 
-    response.status(status).json(errorResponse);
+    response.status(HttpStatus.INTERNAL_SERVER_ERROR).json(errorResponse);
   }
 }
