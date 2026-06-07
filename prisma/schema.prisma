@@ -24,14 +24,27 @@ model Company {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  stores       Store[]
-  users        User[]
-  products     Product[]
-  garmentTypes GarmentType[]
-  fitTypes     FitType[]
-  colors       Color[]
-  sizes        Size[]
-  variants     ProductVariant[]
+  stores             Store[]
+  users              User[]
+  products           Product[]
+  garmentTypes       GarmentType[]
+  fitTypes           FitType[]
+  colors             Color[]
+  sizes              Size[]
+  variants           ProductVariant[]
+  inventories        Inventory[]         // CORREGIDO: Relación inversa añadida
+  inventoryMovements InventoryMovement[] // CORREGIDO: Relación inversa añadida
+  
+  // NUEVO: Parte 2
+  customers          Customer[]
+  cashRegisters      CashRegister[]
+  cashMovements      CashMovement[]
+  sales              Sale[]
+  saleItems          SaleItem[]
+  salePayments       SalePayment[]
+  transfers          Transfer[]
+  returns            Return[]
+  returnItems        ReturnItem[]
 
   @@map("companies")
 }
@@ -50,6 +63,14 @@ model Store {
   company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   users       User[]
   inventories Inventory[]
+
+  // NUEVO: Relaciones Parte 2
+  cashRegisters        CashRegister[]
+  cashMovements        CashMovement[]
+  sales                Sale[]
+  sourceTransfers      Transfer[]       @relation("SourceTransfers")
+  destinationTransfers Transfer[]       @relation("DestinationTransfers")
+  returns              Return[]
 
   @@unique([companyId, code])
   @@unique([companyId, name])
@@ -79,6 +100,15 @@ model User {
   store              Store?              @relation(fields: [storeId], references: [id], onDelete: SetNull)
   inventoryMovements InventoryMovement[]
 
+  // NUEVO: Relaciones Parte 2
+  openedRegisters    CashRegister[]      @relation("OpenedRegisters")
+  closedRegisters    CashRegister[]      @relation("ClosedRegisters")
+  cashMovements      CashMovement[]
+  sales              Sale[]
+  transfersCreated   Transfer[]          @relation("TransfersCreated")
+  transfersResolved  Transfer[]          @relation("TransfersResolved")
+  returns            Return[]
+
   @@unique([companyId, username])
   @@index([companyId])
   @@index([storeId])
@@ -94,6 +124,7 @@ model GarmentType {
   companyId String
   name      String   @db.VarChar(100)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt // CORREGIDO: Agregar updatedAt a los catálogos
 
   company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   products Product[]
@@ -108,6 +139,7 @@ model FitType {
   companyId String
   name      String   @db.VarChar(100)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt // CORREGIDO: Agregar updatedAt a los catálogos
 
   company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   products Product[]
@@ -123,12 +155,13 @@ model Color {
   name      String   @db.VarChar(100)
   hexCode   String   @db.VarChar(7)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt // CORREGIDO: Agregar updatedAt a los catálogos
 
   company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   variants ProductVariant[]
 
   @@unique([companyId, name])
-  @@unique([companyId, hexCode])
+  // CORREGIDO: Se eliminó @@unique([companyId, hexCode])
   @@index([companyId])
   @@map("colors")
 }
@@ -139,6 +172,7 @@ model Size {
   name      String   @db.VarChar(50)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt // CORREGIDO: Agregar updatedAt a los catálogos
 
   company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   variants ProductVariant[]
@@ -197,6 +231,10 @@ model ProductVariant {
   size        Size        @relation(fields: [sizeId], references: [id])
   inventories Inventory[]
 
+  // NUEVO: Relaciones Parte 2
+  saleItems   SaleItem[]
+  transfers   Transfer[]
+
   @@unique([companyId, sku])
   @@unique([productId, colorId, sizeId])
   @@unique([companyId, barcode])
@@ -211,20 +249,23 @@ model ProductVariant {
 
 model Inventory {
   id             String   @id @default(cuid())
+  companyId      String   // CORREGIDO: Agregar companyId a Inventory
   variantId      String
   storeId        String
   stock          Int      @default(0)
-  reservedStock  Int      @default(0)
+  reservedStock  Int      @default(0) // TODO: implementar en Parte 2 para reservas de venta (CORREGIDO: Decidir reservedStock en Inventory)
   minimumStock   Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  company   Company             @relation(fields: [companyId], references: [id], onDelete: Cascade) // CORREGIDO: Relación company agregada
   variant   ProductVariant      @relation(fields: [variantId], references: [id], onDelete: Cascade)
   store     Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
   movements InventoryMovement[]
 
   @@unique([variantId, storeId])
   @@index([storeId])
+  @@index([companyId]) // CORREGIDO: Index por companyId agregado
   @@map("inventories")
 }
 
@@ -234,10 +275,12 @@ enum InventoryMovementType {
   ADJUST
   SALE
   TRANSFER
+  RETURN // NUEVO: Parte 2
 }
 
 model InventoryMovement {
   id            String                @id @default(cuid())
+  companyId     String                // CORREGIDO: Agregar companyId a InventoryMovement
   inventoryId   String
   userId        String
   type          InventoryMovementType
@@ -247,11 +290,247 @@ model InventoryMovement {
   notes         String?               @db.VarChar(500)
   createdAt     DateTime              @default(now())
 
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade) // CORREGIDO: Relación company agregada
   inventory Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
   user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([inventoryId])
   @@index([userId])
   @@index([createdAt])
+  @@index([companyId]) // CORREGIDO: Index por companyId agregado
   @@map("inventory_movements")
+}
+
+// ============================================
+// NUEVOS MODELOS PARTE 2
+// ============================================
+
+model Customer {
+  id             String    @id @default(cuid())
+  companyId      String
+  documentType   String?   @db.VarChar(20) // DNI, RUC, PASAPORTE
+  documentNumber String?   @db.VarChar(20)
+  fullName       String    @db.VarChar(255)
+  email          String?   @db.VarChar(255)
+  phone          String?   @db.VarChar(50)
+  address        String?   @db.VarChar(500)
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sales          Sale[]
+
+  @@unique([companyId, documentType, documentNumber])
+  @@index([companyId])
+  @@map("customers")
+}
+
+enum CashRegisterStatus {
+  OPEN
+  CLOSED
+}
+
+model CashRegister {
+  id             String             @id @default(cuid())
+  companyId      String
+  storeId        String
+  userId         String             // Usuario que abrió la caja
+  openingBalance Decimal            @db.Decimal(12, 2)
+  closingBalance Decimal?           @db.Decimal(12, 2)
+  status         CashRegisterStatus @default(OPEN)
+  openedAt       DateTime           @default(now())
+  closedAt       DateTime?
+  closedByUserId String?            // Usuario que cerró la caja
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  company        Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  store          Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user           User               @relation("OpenedRegisters", fields: [userId], references: [id], onDelete: Restrict)
+  closedByUser   User?              @relation("ClosedRegisters", fields: [closedByUserId], references: [id], onDelete: SetNull)
+  cashMovements  CashMovement[]
+  sales          Sale[]
+
+  @@index([companyId])
+  @@index([storeId])
+  @@index([status])
+  @@map("cash_registers")
+}
+
+enum CashMovementType {
+  INCOME
+  EXPENSE
+}
+
+model CashMovement {
+  id             String           @id @default(cuid())
+  cashRegisterId String
+  companyId      String
+  storeId        String
+  userId         String
+  type           CashMovementType
+  amount         Decimal          @db.Decimal(12, 2)
+  concept        String           @db.VarChar(255)
+  createdAt      DateTime         @default(now())
+
+  cashRegister   CashRegister     @relation(fields: [cashRegisterId], references: [id], onDelete: Cascade)
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  store          Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([cashRegisterId])
+  @@index([companyId])
+  @@index([storeId])
+  @@map("cash_movements")
+}
+
+model Sale {
+  id              String         @id @default(cuid())
+  companyId       String
+  storeId         String
+  userId          String
+  customerId      String?
+  cashRegisterId  String
+  totalAmount     Decimal        @db.Decimal(12, 2)
+  subtotal        Decimal        @db.Decimal(12, 2)
+  igv             Decimal        @db.Decimal(12, 2)
+  discount        Decimal        @default(0) @db.Decimal(12, 2)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  // Campos SUNAT preparatorios
+  tipoComprobante String?        @db.VarChar(2)  // "01"=Factura, "03"=Boleta, "00"=Sin comprobante
+  serieDocumento  String?        @db.VarChar(4)  // e.g. B001, F001
+  numeroDocumento Int?
+  sunatEstado     String?        @db.VarChar(20) // PENDIENTE, ACEPTADO, RECHAZADO
+  sunatEnviadoAt  DateTime?
+
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  store           Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user            User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  customer        Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  cashRegister    CashRegister   @relation(fields: [cashRegisterId], references: [id], onDelete: Restrict)
+  items           SaleItem[]
+  payments        SalePayment[]
+  returns         Return[]
+
+  @@index([companyId])
+  @@index([storeId])
+  @@index([cashRegisterId])
+  @@index([customerId])
+  @@map("sales")
+}
+
+model SaleItem {
+  id          String         @id @default(cuid())
+  saleId      String
+  companyId   String
+  variantId   String
+  quantity    Int
+  unitPrice   Decimal        @db.Decimal(12, 2)
+  subtotal    Decimal        @db.Decimal(12, 2)
+  igv         Decimal        @db.Decimal(12, 2)
+  total       Decimal        @db.Decimal(12, 2)
+
+  sale        Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  returnItems ReturnItem[]
+
+  @@index([saleId])
+  @@index([companyId])
+  @@map("sale_items")
+}
+
+enum PaymentMethod {
+  CASH
+  YAPE
+  TRANSFER
+}
+
+model SalePayment {
+  id        String        @id @default(cuid())
+  saleId    String
+  companyId String
+  method    PaymentMethod
+  amount    Decimal       @db.Decimal(12, 2)
+  createdAt DateTime      @default(now())
+
+  sale      Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+  @@index([companyId])
+  @@map("sale_payments")
+}
+
+enum TransferStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+model Transfer {
+  id                 String         @id @default(cuid())
+  companyId          String
+  sourceStoreId      String
+  destinationStoreId String
+  variantId          String
+  quantity           Int
+  status             TransferStatus @default(PENDING)
+  createdById        String
+  resolvedById       String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sourceStore        Store          @relation("SourceTransfers", fields: [sourceStoreId], references: [id], onDelete: Cascade)
+  destinationStore   Store          @relation("DestinationTransfers", fields: [destinationStoreId], references: [id], onDelete: Cascade)
+  variant            ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  createdBy          User           @relation("TransfersCreated", fields: [createdById], references: [id], onDelete: Restrict)
+  resolvedBy         User?          @relation("TransfersResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([sourceStoreId])
+  @@index([destinationStoreId])
+  @@map("transfers")
+}
+
+model Return {
+  id          String       @id @default(cuid())
+  companyId   String
+  saleId      String
+  storeId     String
+  userId      String       // ADMIN que procesa la devolución
+  totalAmount Decimal      @db.Decimal(12, 2)
+  createdAt   DateTime     @default(now())
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sale        Sale         @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items       ReturnItem[]
+
+  @@index([companyId])
+  @@index([saleId])
+  @@index([storeId])
+  @@map("returns")
+}
+
+model ReturnItem {
+  id           String   @id @default(cuid())
+  returnId     String
+  companyId    String
+  saleItemId   String
+  quantity     Int
+  refundAmount Decimal  @db.Decimal(12, 2)
+
+  return       Return   @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  saleItem     SaleItem @relation(fields: [saleItemId], references: [id], onDelete: Restrict)
+
+  @@index([returnId])
+  @@index([companyId])
+  @@map("return_items")
 }

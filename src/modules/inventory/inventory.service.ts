@@ -53,8 +53,7 @@ export class InventoryService {
     return this.prisma.inventory.findFirst({
       where: {
         id,
-        store: { companyId },
-        variant: { companyId },
+        companyId,
       },
       include: { store: true, variant: true },
     });
@@ -91,6 +90,7 @@ export class InventoryService {
 
     const inventory = await this.prisma.inventory.create({
       data: {
+        companyId,
         variantId,
         storeId,
         stock,
@@ -106,8 +106,7 @@ export class InventoryService {
     user: AuthUser,
   ): Promise<InventoryResponseDto[]> {
     const where: Prisma.InventoryWhereInput = {
-      store: { companyId },
-      variant: { companyId },
+      companyId,
     };
 
     if (user.role === UserRole.VENDEDOR) {
@@ -142,7 +141,7 @@ export class InventoryService {
     const inventories = await this.prisma.inventory.findMany({
       where: {
         storeId,
-        variant: { companyId },
+        companyId,
       },
       orderBy: { updatedAt: 'desc' },
     });
@@ -234,6 +233,7 @@ export class InventoryService {
 
       return tx.inventoryMovement.create({
         data: {
+          companyId,
           inventoryId: id,
           userId,
           type: dto.type,
@@ -271,6 +271,7 @@ export class InventoryService {
 
   private mapToResponseDto(inventory: {
     id: string;
+    companyId: string;
     variantId: string;
     storeId: string;
     stock: number;
@@ -281,6 +282,7 @@ export class InventoryService {
   }): InventoryResponseDto {
     return {
       id: inventory.id,
+      companyId: inventory.companyId,
       variantId: inventory.variantId,
       storeId: inventory.storeId,
       stock: inventory.stock,
@@ -293,6 +295,7 @@ export class InventoryService {
 
   private mapMovementToDto(movement: {
     id: string;
+    companyId: string;
     inventoryId: string;
     type: InventoryMovementType;
     quantityDelta: number;
@@ -303,6 +306,7 @@ export class InventoryService {
   }): InventoryMovementResponseDto {
     return {
       id: movement.id,
+      companyId: movement.companyId,
       inventoryId: movement.inventoryId,
       type: movement.type,
       quantityDelta: movement.quantityDelta,

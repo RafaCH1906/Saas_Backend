@@ -64,6 +64,9 @@ export class InventoryResponseDto {
   id: string;
 
   @ApiProperty()
+  companyId: string;
+
+  @ApiProperty()
   variantId: string;
 
   @ApiProperty()
@@ -88,6 +91,9 @@ export class InventoryResponseDto {
 export class InventoryMovementResponseDto {
   @ApiProperty()
   id: string;
+
+  @ApiProperty()
+  companyId: string;
 
   @ApiProperty()
   inventoryId: string;
